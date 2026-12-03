@@ -427,9 +427,18 @@ if [ -d "$MODPATH" ]; then
     done;
   done;
 fi;
-NH_CHROOTMGR="/data/data/com.offsec.nethunter/scripts/chrootmgr";
-if [ -f "$NH_CHROOTMGR" ] && grep -q "grep sdcardfs" "$NH_CHROOTMGR" 2>/dev/null; then
-  sed -i 's|^.*SDCARD_PARTITION=.*$|                    SDCARD_PARTITION=/data|' "$NH_CHROOTMGR" 2>/dev/null;
+NH_SCRIPTS="/data/data/com.offsec.nethunter/scripts";
+if [ -d "$NH_SCRIPTS" ]; then
+  # NetHunter compatibility fixes (modern Android FUSE + Samsung USB HAL)
+  NH_CHROOTMGR="$NH_SCRIPTS/chrootmgr";
+  if [ -f "$NH_CHROOTMGR" ] && grep -q "grep sdcardfs" "$NH_CHROOTMGR" 2>/dev/null; then
+    sed -i 's|^.*SDCARD_PARTITION=.*$|                    SDCARD_PARTITION=/data|' "$NH_CHROOTMGR" 2>/dev/null;
+  fi;
+  NH_USB="$NH_SCRIPTS/usbarsenal";
+  if [ -f "$NH_USB" ] && ! grep -q "vendor.usb-hal-1-3" "$NH_USB" 2>/dev/null; then
+    sed -i 's|function clear_funcs(){|function clear_funcs(){\n    stop vendor.usb-hal-1-3 2>/dev/null\n    setprop sys.usb.config none|' "$NH_USB" 2>/dev/null;
+    sed -i '/function revert_to_ori_state(){/,/^}/{ s|    fireup_funcs|    fireup_funcs\n    start vendor.usb-hal-1-3 2>/dev/null| }' "$NH_USB" 2>/dev/null;
+  fi;
 fi;
 EOF
 chmod 755 $1;

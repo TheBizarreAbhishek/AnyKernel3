@@ -419,13 +419,18 @@ cat <<'EOF' > $1;
 #!/system/bin/sh
 MODDIR=${0%/*};
 MODPATH="$MODDIR/system/vendor/lib/modules";
-[ -d "$MODPATH" ] || exit 0;
-# Two passes handle inter-module dependencies (e.g. mac80211 -> 88XXau/ath9k_htc)
-for pass in 1 2; do
-  for ko in "$MODPATH"/*.ko; do
-    [ -f "$ko" ] && insmod "$ko" 2>/dev/null;
+if [ -d "$MODPATH" ]; then
+  # Multi-pass insmod handles inter-module dependencies (e.g. mac80211 -> rt2x00 -> rt2800usb)
+  for pass in 1 2 3; do
+    for ko in "$MODPATH"/*.ko; do
+      [ -f "$ko" ] && insmod "$ko" 2>/dev/null;
+    done;
   done;
-done;
+fi;
+NH_CHROOTMGR="/data/data/com.offsec.nethunter/scripts/chrootmgr";
+if [ -f "$NH_CHROOTMGR" ] && grep -q "grep sdcardfs" "$NH_CHROOTMGR" 2>/dev/null; then
+  sed -i 's|^.*SDCARD_PARTITION=.*$|                    SDCARD_PARTITION=/data|' "$NH_CHROOTMGR" 2>/dev/null;
+fi;
 EOF
 chmod 755 $1;
 }

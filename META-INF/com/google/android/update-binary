@@ -440,6 +440,52 @@ if [ -d "$NH_SCRIPTS" ]; then
     sed -i '/function revert_to_ori_state(){/,/^}/{ s|    fireup_funcs|    fireup_funcs\n    start vendor.usb-hal-1-3 2>/dev/null| }' "$NH_USB" 2>/dev/null;
   fi;
 fi;
+# Auto-sync vendor_boot Mali KMD with installed GPU driver module
+KMD_DIR="$MODDIR/mali_kmd";
+if [ -d "$KMD_DIR" ] && [ -x "$KMD_DIR/magiskboot" ]; then
+  WANT_VER="r38p1";
+  GPU_MOD="/data/adb/modules/exynos_valhall_gpudriver";
+  if [ -f "$GPU_MOD/module.prop" ] && [ ! -f "$GPU_MOD/disable" ] && [ ! -f "$GPU_MOD/remove" ]; then
+    DRV_VER=$(grep -m1 "^driverVersion=" "$GPU_MOD/module.prop" | cut -d= -f2 | tr -d '[:space:]');
+    [ -n "$DRV_VER" ] && [ -f "$KMD_DIR/mali_kbase_${DRV_VER}.ko" ] && WANT_VER="$DRV_VER";
+  fi;
+  CUR_VER=$(cut -d- -f1 /sys/module/mali_kbase/version 2>/dev/null);
+  if [ -n "$CUR_VER" ] && [ "$CUR_VER" != "$WANT_VER" ] && [ -f "$KMD_DIR/mali_kbase_${WANT_VER}.ko" ]; then
+    SLOT=$(getprop ro.boot.slot_suffix 2>/dev/null);
+    VB_BLOCK="";
+    for cand in "/dev/block/by-name/vendor_boot${SLOT}" "/dev/block/by-name/vendor_boot"; do
+      [ -e "$cand" ] && VB_BLOCK="$cand" && break;
+    done;
+    if [ -n "$VB_BLOCK" ]; then
+      WORK="/data/local/tmp/ak3_vb_sync";
+      rm -rf "$WORK" && mkdir -p "$WORK" && cd "$WORK";
+      dd if="$VB_BLOCK" of=vendor_boot.img bs=4096 2>/dev/null;
+      "$KMD_DIR/magiskboot" unpack vendor_boot.img >/dev/null 2>&1;
+      rc=$?;
+      if [ $rc -eq 0 ] || [ $rc -eq 2 ] || [ $rc -eq 3 ]; then
+        CPIO_TARGET="";
+        for cpio_f in vendor_ramdisk/dlkm.cpio vendor_ramdisk/*.cpio ramdisk.cpio; do
+          if [ -f "$cpio_f" ] && "$KMD_DIR/magiskboot" cpio "$cpio_f" "exists lib/modules/mali_kbase.ko" 2>/dev/null; then
+            CPIO_TARGET="$cpio_f";
+            break;
+          fi;
+        done;
+        if [ -n "$CPIO_TARGET" ]; then
+          "$KMD_DIR/magiskboot" cpio "$CPIO_TARGET" "add 0644 lib/modules/mali_kbase.ko $KMD_DIR/mali_kbase_${WANT_VER}.ko" >/dev/null 2>&1 && \
+          "$KMD_DIR/magiskboot" repack vendor_boot.img new-vendor_boot.img >/dev/null 2>&1;
+          if [ -s new-vendor_boot.img ]; then
+            PART_SZ=$(blockdev --getsize64 "$VB_BLOCK" 2>/dev/null || echo 33554432);
+            IMG_SZ=$(wc -c < new-vendor_boot.img);
+            if [ "$IMG_SZ" -le "$PART_SZ" ]; then
+              dd if=new-vendor_boot.img of="$VB_BLOCK" bs=4096 2>/dev/null && sync;
+            fi;
+          fi;
+        fi;
+      fi;
+      cd / && rm -rf "$WORK";
+    fi;
+  fi;
+fi;
 EOF
 chmod 755 $1;
 }

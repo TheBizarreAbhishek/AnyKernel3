@@ -103,7 +103,11 @@ if [ -f "$MOD_DIR/mali_kbase_r38p1.ko" ]; then
                 if [ "$IMG_SZ" -le "$PART_SZ" ]; then
                     dd if=new-vendor_boot.img of="$VB_BLOCK" bs=4096 2>/dev/null && sync
                     ui_print "- vendor_boot Mali KMD updated to $MALI_VER!"
-                    rm -f "$MOD_DIR"/mali_kbase*.ko
+                    mkdir -p "$AKHOME/modules/mali_kmd"
+                    mv -f "$MOD_DIR"/mali_kbase_r*.ko "$AKHOME/modules/mali_kmd/" 2>/dev/null
+                    rm -f "$MOD_DIR"/mali_kbase.ko
+                    cp -f "$BIN/magiskboot" "$AKHOME/modules/mali_kmd/magiskboot" 2>/dev/null
+                    chmod 755 "$AKHOME/modules/mali_kmd/magiskboot" 2>/dev/null
                 else
                     ui_print "! Warning: repacked vendor_boot ($IMG_SZ) > partition ($PART_SZ), skipping"
                 fi
